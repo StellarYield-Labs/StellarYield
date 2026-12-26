@@ -200,4 +200,50 @@ describe("AlertsModal", () => {
       ),
     );
   });
+
+  it("renders safely with empty alert rules and shows empty-state copy and zero active count", async () => {
+    mockFetch.mockResolvedValue([]);
+    renderModal();
+
+    expect(await screen.findByText("No alerts yet")).toBeInTheDocument();
+    expect(screen.getByText("0/20 active alerts")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Delete alert for/)).toBeNull();
+  });
+
+  it("falls back safely to empty state when fetching alert rules fails", async () => {
+    mockFetch.mockRejectedValue(new Error("Network error"));
+    renderModal();
+
+    expect(await screen.findByText("No alerts yet")).toBeInTheDocument();
+    expect(screen.getByText("0/20 active alerts")).toBeInTheDocument();
+  });
+
+  it("renders safely with no vault options and disables the Add Alert button", async () => {
+    mockFetch.mockResolvedValue([]);
+    const onClose = vi.fn();
+    render(
+      <AlertsModal
+        isOpen
+        onClose={onClose}
+        walletAddress="GTEST"
+        vaultOptions={[]}
+      />,
+    );
+
+    expect(await screen.findByText("No alerts yet")).toBeInTheDocument();
+    expect(screen.getByText("No vaults available")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Add Alert/i })).toBeDisabled();
+  });
+
+  it("returns to empty state after deleting the last configured alert rule", async () => {
+    mockFetch.mockResolvedValue([SAMPLE_ALERT]);
+    renderModal();
+
+    const deleteBtn = await screen.findByLabelText("Delete alert for Blend");
+    fireEvent.click(deleteBtn);
+
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith("a1", "GTEST"));
+    expect(await screen.findByText("No alerts yet")).toBeInTheDocument();
+    expect(screen.getByText("0/20 active alerts")).toBeInTheDocument();
+  });
 });
