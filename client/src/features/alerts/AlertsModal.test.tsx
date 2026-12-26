@@ -1,7 +1,8 @@
 import "@testing-library/jest-dom";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import AlertsModal from "./AlertsModal";
+import FeeDeviationAlertBanner from "./FeeDeviationAlertBanner";
 import * as api from "./alertsApi";
 import type { UserAlert, WatchlistDigestPreference } from "./types";
 
@@ -199,5 +200,86 @@ describe("AlertsModal", () => {
         }),
       ),
     );
+  });
+});
+
+describe("FeeDeviationAlertBanner", () => {
+  const buildFeeResponse = (
+    level: "normal" | "warning" | "critical",
+    message: string,
+    deviationPct: number,
+  ) => ({
+    estimate: {
+      fees: { low: 100, average: 150, high: 300 },
+      utilization: { congestionRatio: 0.42 },
+      sampleSize: 10,
+      generatedAt: new Date().toISOString(),
+    },
+    alert: {
+      level,
+      currentFee: 150,
+      baselineFee: 100,
+      deviationPct,
+      warningThresholdPct: 50,
+      criticalThresholdPct: 100,
+      message,
+      generatedAt: new Date().toISOString(),
+    },
+  });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("stays hidden and renders no alert text when there is no active fee deviation", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () =>
+        buildFeeResponse("normal", "Network fees are within normal range", 5),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(<FeeDeviationAlertBanner />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Fee Oracle")).toBeNull();
+    expect(screen.queryByText("Network fees are within normal range")).toBeNull();
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("stays hidden when the fee alert request fails", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(<FeeDeviationAlertBanner />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("renders the banner with alert details when an active deviation alert is present", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () =>
+        buildFeeResponse("warning", "Network fees are 60% above baseline", 60),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<FeeDeviationAlertBanner />);
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText("Fee Oracle")).toBeInTheDocument();
+    expect(
+      screen.getByText("Network fees are 60% above baseline"),
+    ).toBeInTheDocument();
   });
 });
