@@ -75,13 +75,16 @@ export default function FeeDeviationAlertBanner() {
   }, [fetchAlert]);
 
   if (loading && !data) return null;
-  if (error || !data) return null;
+  if (error || !data?.alert) return null;
 
   const { alert, estimate } = data;
+  if (alert.level === "normal") return null;
+
   const styles = LEVEL_STYLES[alert.level];
 
   return (
     <div
+      role="alert"
       className={`flex items-start gap-3 p-3 rounded-lg border ${styles.bg} ${styles.border}`}
     >
       {styles.icon}
