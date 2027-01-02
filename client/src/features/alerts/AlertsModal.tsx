@@ -90,9 +90,10 @@ export default function AlertsModal({
     setLoading(true);
     try {
       const data = await fetchAlerts(walletAddress);
-      setAlerts(data);
+      setAlerts(Array.isArray(data) ? data : []);
     } catch {
       // Empty state will be shown if request fails.
+      setAlerts([]);
     } finally {
       setLoading(false);
     }
@@ -117,7 +118,7 @@ export default function AlertsModal({
       try {
         const preferences = await fetchDigestPreference(walletAddress);
         if (!cancelled) {
-          setDigestPreferences(preferences);
+          setDigestPreferences(preferences ?? DEFAULT_DIGEST_PREFERENCES);
         }
       } catch {
         if (!cancelled) {
@@ -158,7 +159,12 @@ export default function AlertsModal({
     return () => window.removeEventListener("keydown", handler);
   }, [isOpen, onClose]);
 
-  const activeAlerts = alerts.filter((alert) => alert.status === "active");
+  const safeAlerts = Array.isArray(alerts) ? alerts : [];
+  const safeVaultOptions = Array.isArray(vaultOptions) ? vaultOptions : [];
+  const watchedVaultIds = Array.isArray(digestPreferences.watchedVaultIds)
+    ? digestPreferences.watchedVaultIds
+    : [];
+  const activeAlerts = safeAlerts.filter((alert) => alert.status === "active");
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -317,7 +323,7 @@ export default function AlertsModal({
               className="col-span-2 bg-white/10 text-white rounded-xl px-3 py-2 text-sm border border-white/10 focus:border-indigo-400 outline-none"
             >
               <option value="">Select vault...</option>
-              {vaultOptions.map((vaultId) => (
+              {safeVaultOptions.map((vaultId) => (
                 <option key={vaultId} value={vaultId}>
                   {vaultId}
                 </option>
@@ -439,7 +445,7 @@ export default function AlertsModal({
 
           <button
             type="submit"
-            disabled={submitting || activeAlerts.length >= MAX_ALERTS}
+            disabled={submitting || activeAlerts.length >= MAX_ALERTS || safeVaultOptions.length === 0}
             className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors"
           >
             {submitting ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
@@ -561,22 +567,26 @@ export default function AlertsModal({
 
               <div className="space-y-2">
                 <p className="text-xs uppercase tracking-widest text-gray-500">Watched vaults</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {vaultOptions.map((vaultId) => (
-                    <label
-                      key={vaultId}
-                      className="flex items-center gap-2 rounded-xl bg-black/20 px-3 py-2 text-sm text-gray-200"
-                    >
-                      <input
-                        type="checkbox"
-                        aria-label={`Watch vault ${vaultId}`}
-                        checked={digestPreferences.watchedVaultIds.includes(vaultId)}
-                        onChange={() => toggleWatchedVault(vaultId)}
-                      />
-                      <span>{vaultId}</span>
-                    </label>
-                  ))}
-                </div>
+                {safeVaultOptions.length === 0 ? (
+                  <p className="text-xs text-gray-500">No vaults available</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {safeVaultOptions.map((vaultId) => (
+                      <label
+                        key={vaultId}
+                        className="flex items-center gap-2 rounded-xl bg-black/20 px-3 py-2 text-sm text-gray-200"
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={`Watch vault ${vaultId}`}
+                          checked={watchedVaultIds.includes(vaultId)}
+                          onChange={() => toggleWatchedVault(vaultId)}
+                        />
+                        <span>{vaultId}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {digestError && (
@@ -604,10 +614,10 @@ export default function AlertsModal({
               <Loader2 size={20} className="animate-spin text-gray-400" />
             </div>
           )}
-          {!loading && alerts.length === 0 && (
+          {!loading && safeAlerts.length === 0 && (
             <p className="text-center text-gray-500 text-sm py-6">No alerts yet</p>
           )}
-          {alerts.map((alert) => (
+          {safeAlerts.map((alert) => (
             <div
               key={alert.id}
               className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${
